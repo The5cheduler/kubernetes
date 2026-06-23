@@ -8492,6 +8492,22 @@ func TestParseGetSubIdsOutput(t *testing.T) {
 	}
 }
 
+func TestGetKubeletMappingsAvoidTerminalID(t *testing.T) {
+	logger, _ := ktesting.NewTestContext(t)
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.UserNamespacesSupport, true)
+
+	testKubelet := newTestKubelet(t, false)
+	defer testKubelet.Cleanup()
+	kl := testKubelet.kubelet
+
+	idsPerPod := uint32(65536)
+	firstID, length, err := kl.getKubeletMappings(logger, idsPerPod)
+	assert.NoError(t, err)
+
+	lastID := uint64(firstID) + uint64(length) - 1
+	assert.Less(t, lastID, uint64(4294967295), "Last ID in default range should be less than 4294967295")
+}
+
 func TestResolveRecursiveReadOnly(t *testing.T) {
 	testCases := []struct {
 		m                  v1.VolumeMount

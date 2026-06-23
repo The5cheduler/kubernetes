@@ -529,3 +529,47 @@ func TestRecordBounds(t *testing.T) {
 	assert.Error(t, err)
 	assert.ErrorContains(t, err, "out of range")
 }
+
+func TestMakeUserNsManagerTerminalID(t *testing.T) {
+	logger, _ := ktesting.NewTestContext(t)
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, pkgfeatures.UserNamespacesSupport, true)
+
+	cases := []struct {
+		name           string
+		mappingFirstID uint32
+		mappingLen     uint32
+		success        bool
+	}{
+		{
+			name:           "hits terminal ID",
+			mappingFirstID: 4294901760, // 2^32 - 65536
+			mappingLen:     65536,
+			success:        false,
+		},
+		{
+			name:           "just before terminal ID",
+			mappingFirstID: 4294901760 - 65536,
+			mappingLen:     65536,
+			success:        true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			testUserNsPodsManager := &testUserNsPodsManager{
+				podDir:         t.TempDir(),
+				mappingFirstID: tc.mappingFirstID,
+				mappingLen:     tc.mappingLen,
+				maxPods:        1,
+			}
+			_, err := MakeUserNsManager(logger, testUserNsPodsManager, nil)
+
+			if tc.success {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+				assert.ErrorContains(t, err, "include the reserved ID 4294967295")
+			}
+		})
+	}
+}

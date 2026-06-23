@@ -149,17 +149,20 @@ func MakeUserNsManager(logger klog.Logger, kl userNsPodsManager, idsPerPod *int6
 		return nil, fmt.Errorf("kubelet user namespace length %v is not a multiple of %d", userNsLength, userNsUnitLength)
 	}
 	if kubeletMappingID%userNsLength != 0 {
-		return nil, fmt.Errorf("kubelet user assigned ID %v is not a multiple of %v", kubeletMappingID, userNsLength)
+		return nil, fmt.Errorf("kubelet user assigned ID %v is not a multiple of %v (idsPerPod)", kubeletMappingID, userNsLength)
 	}
 	if kubeletMappingID < userNsLength {
 		// We don't allow to map 0, as security is circumvented.
-		return nil, fmt.Errorf("kubelet user assigned ID %v must be greater or equal to %v", kubeletMappingID, userNsLength)
+		return nil, fmt.Errorf("kubelet user assigned ID %v must be greater or equal to %v (idsPerPod) to avoid mapping root to host root", kubeletMappingID, userNsLength)
 	}
 	if kubeletMappingLen%userNsLength != 0 {
-		return nil, fmt.Errorf("kubelet user assigned IDs length %v is not a multiple of %v", kubeletMappingLen, userNsLength)
+		return nil, fmt.Errorf("kubelet user assigned IDs length %v is not a multiple of %v (idsPerPod)", kubeletMappingLen, userNsLength)
 	}
 	if kubeletMappingLen/userNsLength < uint32(kl.GetMaxPods()) {
-		return nil, fmt.Errorf("kubelet user assigned IDs are not enough to support %v pods", kl.GetMaxPods())
+		return nil, fmt.Errorf("kubelet user assigned IDs are not enough to support %v pods (maxPods)", kl.GetMaxPods())
+	}
+	if uint64(kubeletMappingID)+uint64(kubeletMappingLen) > 4294967295 {
+		return nil, fmt.Errorf("kubelet user assigned IDs [%v, %v] include the reserved ID 4294967295", kubeletMappingID, uint64(kubeletMappingID)+uint64(kubeletMappingLen)-1)
 	}
 	off := int(kubeletMappingID / userNsLength)
 	len := int(kubeletMappingLen / userNsLength)
@@ -240,10 +243,10 @@ func (m *UsernsManager) allocateOne(logger klog.Logger, pod types.UID) (firstID 
 // record stores the user namespace [from; from+length] to the specified pod.
 func (m *UsernsManager) record(logger klog.Logger, pod types.UID, from, length uint32) (err error) {
 	if length != m.userNsLength {
-		return fmt.Errorf("wrong user namespace length %v", length)
+		return fmt.Errorf("wrong user namespace length %v (expected %v)", length, m.userNsLength)
 	}
 	if from%m.userNsLength != 0 {
-		return fmt.Errorf("wrong user namespace offset specified %v", from)
+		return fmt.Errorf("wrong user namespace offset specified %v (must be a multiple of %v)", from, m.userNsLength)
 	}
 	prevFrom, found := m.usedBy[pod]
 	if found && prevFrom != from {
