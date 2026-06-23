@@ -136,7 +136,9 @@ func (kl *Kubelet) getKubeletMappings(logger klog.Logger, idsPerPod uint32) (uin
 	// fires the overflow detection (go is not smart enough to realize that if we subtract a
 	// non-negative number, it fits in 32 bits).
 	// Then we cast it back to 32 bits, as this what the function returns.
-	defaultLen := uint32((1 << 32) - uint64(defaultFirstID))
+	// We subtract idsPerPod from the total range because the last block of IDs
+	// would include the reserved ID 4294967295 (2^32 - 1).
+	defaultLen := uint32((1 << 32) - uint64(defaultFirstID) - uint64(idsPerPod))
 
 	if !utilfeature.DefaultFeatureGate.Enabled(features.UserNamespacesSupport) {
 		return defaultFirstID, defaultLen, nil
